@@ -1,8 +1,6 @@
 
 import { Client, handle_file } from "@gradio/client";
 
-export const runtime = "nodejs";
-export const maxDuration = 300;
 
 const SPACE_URL = "https://awais4212-videoai-backend.hf.space";
 
