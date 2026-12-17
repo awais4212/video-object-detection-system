@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 
-const API_URL = "https://video-object-detection-system.vercel.app/";
+const API_URL = "https://awais4212-videoai-backend.hf.space";
 const MAX_FILE_SIZE = 200 * 1024 * 1024;
 
 const workflow = [
