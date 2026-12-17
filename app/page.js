@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { Client, handle_file } from "@gradio/client";
 
 const API_URL = "https://awais4212-videoai-backend.hf.space";
 const MAX_FILE_SIZE = 200 * 1024 * 1024;
@@ -273,12 +274,13 @@ export default function Home() {
   }
 
   // Send video to FastAPI backend
+
   async function handleDetection(event) {
     event.preventDefault();
     setError("");
 
     if (!file) {
-      setError("Please upload a video before starting detection.");
+      setError("Please upload a video first.");
       return;
     }
 
@@ -286,43 +288,67 @@ export default function Home() {
     setResult(null);
     setActiveStep(1);
 
-    const formData = new FormData();
-
-    formData.append("file", file);
-    formData.append("model_version", model);
-    formData.append("confidence", String(confidence / 100));
-
     try {
-      const response = await fetch(`${API_URL}/detect`, {
-        method: "POST",
-        body: formData,
+      // Connect to the Hugging Face Gradio Space
+      const client = await Client.connect(API_URL);
+
+      // Upload video and call the Gradio detection function
+      const response = await client.predict("/detect_video", [
+        handle_file(file),
+        model,
+        confidence / 100,
+      ]);
+
+      const [videoResult, reportText] = response.data;
+
+      // Handle Gradio video output
+      const videoUrl =
+        typeof videoResult === "string"
+          ? videoResult
+          : videoResult?.url || videoResult?.video?.url;
+
+      if (!videoUrl) {
+        throw new Error("The AI backend did not return a processed video.");
+      }
+
+      // Read detection statistics
+      const report = String(reportText || "");
+
+      const frames =
+        Number(report.match(/Frames processed:\s*(\d+)/i)?.[1]) || 0;
+
+      const detections =
+        Number(report.match(/Total detections:\s*(\d+)/i)?.[1]) || 0;
+
+      const modelName =
+        report.match(/Model:\s*(.+)/i)?.[1] || model.toUpperCase();
+
+      const objectSummary = {};
+
+      report.split("\n").forEach((line) => {
+        const match = line.match(/^\s*-\s*(.+):\s*(\d+)/);
+        if (match) {
+          objectSummary[match[1].trim()] = Number(match[2]);
+        }
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.detail || "Video processing failed.");
-      }
-
-      if (!data.success || !data.video_url) {
-        throw new Error(
-          data.detail || "The backend did not return a processed video."
-        );
-      }
-
-      const filename = data.video_url.split("/").pop();
-
       setResult({
-        ...data,
-        videoUrl: `${API_URL}${data.video_url}`,
-        downloadUrl: `${API_URL}/download/${encodeURIComponent(filename)}`,
+        success: true,
+        videoUrl,
+        downloadUrl: videoUrl,
+        frames_processed: frames,
+        total_detections: detections,
+        model_used: modelName,
+        processing_time_seconds: 0,
+        object_summary: objectSummary,
       });
 
       setActiveStep(2);
     } catch (err) {
+      console.error("VideoAI detection error:", err);
+
       setError(
-        err.message ||
-          "Could not connect to the backend. Make sure FastAPI is running."
+        err.message || "Unable to connect to the Hugging Face AI backend.",
       );
     } finally {
       setLoading(false);
@@ -386,9 +412,9 @@ export default function Home() {
             </h1>
 
             <p className="mt-6 max-w-xl text-base leading-8 text-slate-400">
-              Transform ordinary videos into intelligent insights. Upload
-              your footage and let advanced YOLOv8 models identify objects,
-              visualize detections and generate results.
+              Transform ordinary videos into intelligent insights. Upload your
+              footage and let advanced YOLOv8 models identify objects, visualize
+              detections and generate results.
             </p>
 
             <div className="mt-8 flex flex-wrap gap-3">
@@ -410,23 +436,17 @@ export default function Home() {
             <div className="mt-10 flex flex-wrap gap-x-8 gap-y-4 border-t border-white/[0.08] pt-7">
               <div>
                 <p className="text-xl font-bold">YOLOv8</p>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  AI Detection
-                </p>
+                <p className="mt-1 text-[10px] text-slate-500">AI Detection</p>
               </div>
 
               <div>
                 <p className="text-xl font-bold">2 Models</p>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Nano & Small
-                </p>
+                <p className="mt-1 text-[10px] text-slate-500">Nano & Small</p>
               </div>
 
               <div>
                 <p className="text-xl font-bold">MP4</p>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Video Upload
-                </p>
+                <p className="mt-1 text-[10px] text-slate-500">Video Upload</p>
               </div>
             </div>
           </div>
@@ -457,8 +477,8 @@ export default function Home() {
             </h2>
 
             <p className="mt-3 max-w-xl text-sm leading-7 text-slate-400">
-              Upload your video, configure the AI model and start analyzing
-              your footage.
+              Upload your video, configure the AI model and start analyzing your
+              footage.
             </p>
           </div>
 
@@ -759,7 +779,7 @@ export default function Home() {
                     <StatCard
                       label="Processing Time"
                       value={`${Number(
-                        result.processing_time_seconds ?? 0
+                        result.processing_time_seconds ?? 0,
                       ).toFixed(2)}s`}
                       detail="Total execution time"
                     />
@@ -787,9 +807,9 @@ export default function Home() {
                           .map(([name, count]) => {
                             const max = Math.max(
                               ...Object.values(result.object_summary).map(
-                                Number
+                                Number,
                               ),
-                              1
+                              1,
                             );
 
                             return (
@@ -810,7 +830,7 @@ export default function Home() {
                                     style={{
                                       width: `${Math.max(
                                         (Number(count) / max) * 100,
-                                        2
+                                        2,
                                       )}%`,
                                     }}
                                   />
