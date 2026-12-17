@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = "https://video-object-detection-system.vercel.app/";
 const MAX_FILE_SIZE = 200 * 1024 * 1024;
 
 const workflow = [
